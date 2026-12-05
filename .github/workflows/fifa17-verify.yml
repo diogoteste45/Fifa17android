@@ -41,16 +41,32 @@ jobs:
           wayland-scanner --version
       - name: Fetch pinned source
         run: bash scripts/fetch_sdk.sh host
+      - name: Restore open-source host compiler cache
+        id: host-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/rexglue-sdk/out/linux-amd64
+          key: rexglue-host-509ed5b-noble-clang20-x86v2-r1
       - name: Build PPC generator
+        if: steps.host-cache.outputs.cache-hit != 'true'
         run: |
           CC=clang-20 CXX=clang++-20 cmake -S "$RUNNER_TEMP/rexglue-sdk" -B "$RUNNER_TEMP/host-build" -G Ninja -DCMAKE_C_FLAGS=-march=x86-64-v2 -DCMAKE_CXX_FLAGS=-march=x86-64-v2 -DCMAKE_BUILD_TYPE=Release -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_ENABLE_PERF_COUNTERS=OFF
           cmake --build "$RUNNER_TEMP/host-build" --target rexglue --parallel 2
           test -x "$RUNNER_TEMP/rexglue-sdk/out/linux-amd64/rexglue"
+      - name: Cache compiler before reading any game code
+        if: steps.host-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/rexglue-sdk/out/linux-amd64
+          key: rexglue-host-509ed5b-noble-clang20-x86v2-r1
       - name: Recompile and validate without publishing generated sources
         run: |
           rc=0
-          "$RUNNER_TEMP/rexglue-sdk/out/linux-amd64/rexglue" codegen config.toml >build/diagnostics/codegen.log 2>&1 || rc=$?
+          "$RUNNER_TEMP/rexglue-sdk/out/linux-amd64/rexglue" --log-level info --log-file build/diagnostics/rexglue.log codegen config.toml >build/diagnostics/codegen.log 2>&1 || rc=$?
           python3 scripts/summarize.py build/diagnostics/codegen.log generated "$rc"
+          if [[ "$rc" != 0 ]]; then
+            python3 scripts/report_validation.py build/diagnostics/codegen.log build/diagnostics/rexglue.log
+          fi
           test "$rc" -eq 0
           test -s generated/default_final/sources.cmake
       - name: Install Android tools
