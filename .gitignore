@@ -1,0 +1,17 @@
+*.xex
+*.iso
+*.bin
+*.pkg
+*.apk
+*.jks
+*.keystore
+*.pem
+*.key
+*.sav
+/game/
+/build/
+/work/
+/generated/
+/out/
+/.gradle/
+/local.properties
