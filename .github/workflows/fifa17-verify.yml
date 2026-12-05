@@ -12,6 +12,8 @@ on:
       - 'CMakeLists.txt'
       - 'android/**'
       - 'scripts/prepare_android_sdk.py'
+      - 'scripts/report_native.py'
+      - 'scripts/package_android.sh'
 permissions:
   contents: read
 concurrency:
@@ -76,11 +78,30 @@ jobs:
           rm -rf "$RUNNER_TEMP/rexglue-sdk" "$RUNNER_TEMP/host-build"
           bash scripts/fetch_sdk.sh android
           python3 scripts/prepare_android_sdk.py "$RUNNER_TEMP/rexglue-sdk"
+      - name: Restore Android SDK cache (open source only)
+        id: android-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/sdk
+          key: rexglue-android-509ed5b-ndk29-api30-${{ hashFiles('scripts/fetch_sdk.sh', 'scripts/prepare_android_sdk.py') }}
       - name: Build Android runtime and Xenos plugin
+        if: steps.android-cache.outputs.cache-hit != 'true'
         run: |
           cmake -S "$RUNNER_TEMP/rexglue-sdk" -B "$RUNNER_TEMP/sdk-build" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/29.0.14206865/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DANDROID_STL=c++_shared -DCMAKE_BUILD_TYPE=Release -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_ENABLE_PERF_COUNTERS=OFF
           cmake --build "$RUNNER_TEMP/sdk-build" --parallel 2
           cmake --install "$RUNNER_TEMP/sdk-build" --prefix "$RUNNER_TEMP/sdk"
+      - name: Save Android SDK cache (no generated game code)
+        if: steps.android-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/sdk
+          key: rexglue-android-509ed5b-ndk29-api30-${{ hashFiles('scripts/fetch_sdk.sh', 'scripts/prepare_android_sdk.py') }}
+      - name: Verify runtime and plugin exports
+        run: |
+          NM="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          test -s "$RUNNER_TEMP/sdk/lib/librexruntime.so"
+          test -s "$RUNNER_TEMP/sdk/lib/librexgpu-xenos.so"
+          "$NM" -D --defined-only "$RUNNER_TEMP/sdk/lib/librexruntime.so" > build/diagnostics/runtime-symbols.txt
       - name: Compile game ARM64
         run: |
           rc=0
@@ -89,6 +110,9 @@ jobs:
             cmake --build build/android --parallel 2
           } >build/diagnostics/native.log 2>&1 || rc=$?
           python3 scripts/summarize.py build/diagnostics/native.log generated "$rc"
+          if [[ "$rc" != 0 ]]; then
+            python3 scripts/report_native.py build/diagnostics/native.log build/diagnostics/runtime-symbols.txt
+          fi
           test "$rc" -eq 0
       - name: Package and verify APK on runner
         run: bash scripts/package_android.sh
