@@ -43,7 +43,7 @@ jobs:
         run: bash scripts/fetch_sdk.sh host
       - name: Build PPC generator
         run: |
-          CC=clang-20 CXX=clang++-20 cmake -S "$RUNNER_TEMP/rexglue-sdk" -B "$RUNNER_TEMP/host-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_ENABLE_PERF_COUNTERS=OFF
+          CC=clang-20 CXX=clang++-20 cmake -S "$RUNNER_TEMP/rexglue-sdk" -B "$RUNNER_TEMP/host-build" -G Ninja -DCMAKE_C_FLAGS=-march=x86-64-v2 -DCMAKE_CXX_FLAGS=-march=x86-64-v2 -DCMAKE_BUILD_TYPE=Release -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_ENABLE_PERF_COUNTERS=OFF
           cmake --build "$RUNNER_TEMP/host-build" --target rexglue --parallel 2
           test -x "$RUNNER_TEMP/rexglue-sdk/out/linux-amd64/rexglue"
       - name: Recompile and validate without publishing generated sources
