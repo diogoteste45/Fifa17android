@@ -33,10 +33,12 @@ jobs:
       - name: Host compiler and libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build libgtk-3-dev libx11-xcb-dev libxss-dev libvulkan-dev libwayland-dev wayland-protocols wayland-bin libxkbcommon-dev libdecor-0-dev libasound2-dev libpulse-dev libpipewire-0.3-dev
+          sudo apt-get install -y cmake ninja-build libgtk-3-dev libx11-xcb-dev libxss-dev libvulkan-dev libwayland-dev wayland-protocols libwayland-bin libxkbcommon-dev libdecor-0-dev libasound2-dev libpulse-dev libpipewire-0.3-dev
           if ! command -v clang++-20 >/dev/null; then
             sudo apt-get install -y clang-20 lld-20
           fi
+          clang++-20 --version
+          wayland-scanner --version
       - name: Fetch pinned source
         run: bash scripts/fetch_sdk.sh host
       - name: Build PPC generator
