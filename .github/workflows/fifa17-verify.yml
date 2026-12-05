@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/fifa17-verify.yml'
       - 'config.toml'
+      - 'config/**'
+      - 'scripts/retry_codegen.py'
       - 'src/**'
       - 'CMakeLists.txt'
       - 'android/**'
@@ -61,14 +63,7 @@ jobs:
           key: rexglue-host-509ed5b-noble-clang20-x86v2-r1
       - name: Recompile and validate without publishing generated sources
         run: |
-          rc=0
-          "$RUNNER_TEMP/rexglue-sdk/out/linux-amd64/rexglue" --log-level info --log-file build/diagnostics/rexglue.log codegen config.toml >build/diagnostics/codegen.log 2>&1 || rc=$?
-          python3 scripts/summarize.py build/diagnostics/codegen.log generated "$rc"
-          if [[ "$rc" != 0 ]]; then
-            python3 scripts/report_validation.py build/diagnostics/codegen.log build/diagnostics/rexglue.log
-          fi
-          test "$rc" -eq 0
-          test -s generated/default_final/sources.cmake
+          python3 scripts/retry_codegen.py "$RUNNER_TEMP/rexglue-sdk/out/linux-amd64/rexglue"
       - name: Install Android tools
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"

@@ -1,0 +1,12 @@
+# Candidate entry points from the strict validation report of run 47560240759.
+# No assumed function sizes or stubs; the analyzer must discover and validate the code.
+[functions]
+"0x82379900" = {}
+"0x827B4D48" = {}
+"0x8282DDE0" = {}
+"0x8286D540" = {}
+"0x8286DA98" = {}
+"0x82BC9BA8" = {}
+"0x82CDA488" = {}
+"0x82FFE390" = {}
+"0x833D6858" = {}

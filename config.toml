@@ -6,3 +6,4 @@ game_root = "work/game"
 [entrypoint]
 file_path = "work/game/default.xex"
 out_directory_path = "generated/default_final"
+includes = ["config/function_seeds.toml"]
