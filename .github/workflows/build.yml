@@ -17,8 +17,16 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager --install 'ndk;29.0.14206865'
+      - name: Install NDK using runner Android SDK
+        run: |
+          test -d "$ANDROID_HOME"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)
+          fi
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --install 'ndk;29.0.14206865'
+          test -f "$ANDROID_HOME/ndk/29.0.14206865/build/cmake/android.toolchain.cmake"
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
       - run: bash scripts/fetch_sdk.sh android
       - name: Configure Android SDK
