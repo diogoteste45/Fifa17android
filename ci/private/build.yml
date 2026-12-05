@@ -1,0 +1,64 @@
+name: Private FIFA 17 Android bring-up
+on:
+  workflow_dispatch:
+    inputs:
+      recomp_run:
+        description: Successful private AOT run ID
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  apk:
+    if: ${{ github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fifa17-generated-private
+          run-id: ${{ inputs.recomp_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/generated-input
+      - id: revision
+        run: |
+          rev=$(find "$RUNNER_TEMP/generated-input" -name source-revision.txt -exec cat {} \;)
+          [[ "$rev" =~ ^[a-f0-9]{40}$ ]]
+          echo "sha=$rev" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: diogoteste45/Fifa17android
+          ref: ${{ steps.revision.outputs.sha }}
+          persist-credentials: false
+      - name: Restore generated sources
+        run: |
+          mapfile -t parts < <(find "$RUNNER_TEMP/generated-input" -name 'generated.tar.gz.part-*' | sort)
+          test "${#parts[@]}" -gt 0
+          cat "${parts[@]}" | tar -xzf -
+          test -s generated/default_final/sources.cmake
+      - name: Install SDK tools
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -1)
+          fi
+          "$SDKMANAGER" --install 'ndk;29.0.14206865' 'platforms;android-35' 'build-tools;35.0.0'
+          sudo apt-get update && sudo apt-get install -y cmake ninja-build
+      - run: bash scripts/fetch_sdk.sh android
+      - name: Compile SDK
+        run: |
+          cmake -S "$RUNNER_TEMP/rexglue-sdk" -B "$RUNNER_TEMP/sdk-build" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/29.0.14206865/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DANDROID_STL=c++_shared -DCMAKE_BUILD_TYPE=Release -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_ENABLE_PERF_COUNTERS=OFF
+          cmake --build "$RUNNER_TEMP/sdk-build" --parallel 2
+          cmake --install "$RUNNER_TEMP/sdk-build" --prefix "$RUNNER_TEMP/sdk"
+      - name: Build guest application
+        run: |
+          cmake -S . -B build/android -G Ninja -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/29.0.14206865/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DANDROID_STL=c++_shared -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/sdk" -DCMAKE_FIND_ROOT_PATH="$RUNNER_TEMP/sdk"
+          cmake --build build/android --parallel 2
+      - name: Package Android debug APK
+        run: bash scripts/package_android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fifa17-android-debug
+          path: build/apk/fifa17-debug.apk
+          retention-days: 7
+          if-no-files-found: error

@@ -1,0 +1,22 @@
+name: Remove publicly exposed game asset
+on:
+  push:
+    branches: [android-bringup]
+    paths: ['.github/workflows/remove-public-xex.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    if: ${{ !github.event.repository.private && github.repository == 'diogoteste45/Fifa17android' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove only the identified release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/Teste" --jq '.assets[] | select(.name=="default.xex" and .id==837819802) | .id')
+          if [[ "$asset" == 837819802 ]]; then
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset"
+          fi
+          test -z "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/Teste" --jq '.assets[] | select(.name=="default.xex") | .id')"

@@ -1,0 +1,77 @@
+name: Private FIFA 17 AOT
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Private release containing default.xex
+        default: assets-v1
+        required: true
+      source_ref:
+        description: Public source revision
+        default: android-bringup
+        required: true
+permissions:
+  contents: read
+jobs:
+  recomp:
+    if: ${{ github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: diogoteste45/Fifa17android
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+      - name: Download game from this private repository only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          mkdir -p work/game build/diagnostics
+          gh release download --repo "$GITHUB_REPOSITORY" "$TAG" -p default.xex -D work/game
+          python3 scripts/check_xex.py work/game/default.xex
+          git rev-parse HEAD > build/diagnostics/source-revision.txt
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-20 lld-20 cmake ninja-build libgtk-3-dev libx11-xcb-dev libxss-dev libvulkan-dev libwayland-dev wayland-protocols wayland-bin libxkbcommon-dev libdecor-0-dev libasound2-dev libpulse-dev libpipewire-0.3-dev
+      - run: bash scripts/fetch_sdk.sh host
+      - name: Build host generator
+        run: |
+          CC=clang-20 CXX=clang++-20 cmake -S "$RUNNER_TEMP/rexglue-sdk" -B "$RUNNER_TEMP/host-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_BUILD_TESTS=OFF -DREXGLUE_ENABLE_PERF_COUNTERS=OFF
+          cmake --build "$RUNNER_TEMP/host-build" --parallel 2
+          cmake --install "$RUNNER_TEMP/host-build" --prefix "$RUNNER_TEMP/host"
+      - name: Analyze and recompile
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/host/bin/rexglue" codegen config.toml 2>&1 | tee build/diagnostics/codegen.log
+          test -s generated/default_final/sources.cmake
+          find generated -type f -printf '%s %p\n' | sort -nr > build/diagnostics/generated-files.txt
+          mkdir -p build/transport
+          tar -czf - generated | split -b 49000000 -d -a 5 - build/transport/generated.tar.gz.part-
+      - name: Collect diagnostics
+        if: always()
+        run: |
+          mkdir -p build/diagnostics
+          if test -f build/diagnostics/codegen.log; then
+            grep -Ei 'unresolved|missing|unknown|unsupported|unimplemented|import|error|warning' build/diagnostics/codegen.log > build/diagnostics/findings.txt || true
+          fi
+          df -h > build/diagnostics/disk.txt
+          free -h > build/diagnostics/memory.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fifa17-diagnostics
+          path: build/diagnostics/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fifa17-generated-private
+          path: |
+            build/transport/
+            build/diagnostics/source-revision.txt
+          retention-days: 7
+          if-no-files-found: error
+      - if: always()
+        run: rm -rf work/game
